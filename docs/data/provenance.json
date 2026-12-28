@@ -1,0 +1,64 @@
+{
+  "builtAt": "2026-12-17 05:24 UTC",
+  "artifactHashes": {
+    "replay.npz": "2224a146451674ec48c86935166328d0517637c856fa522ea8d17c1f6aa68d8c",
+    "model.joblib": "38eb05bd783dc33ac2a720384a5e8959396010503606115d466e0ce57c55bc0c",
+    "meta.json": "5f3362048d06618de13f87dfbaf0cc9cadada7adad3ca96c75698d7f46688d0a"
+  },
+  "run": {
+    "pooledAccuracy": 0.9235135942635195,
+    "correct": 3091,
+    "windows": 3347,
+    "recordings": 80,
+    "perFoldAccuracy": [
+      0.8611940298507462,
+      0.9865470852017937,
+      0.9552238805970149,
+      0.9595808383233533,
+      0.8552238805970149
+    ],
+    "features": 384,
+    "windowPackets": 20,
+    "stepPackets": 10,
+    "environment": {
+      "python": "3.10.12",
+      "numpy": "2.2.6",
+      "pandas": "2.3.3",
+      "scikit-learn": "1.7.2"
+    }
+  },
+  "dataset": "ESP32-S3 WiFi CSI Human Activity Dataset (2025), Bl4ckd09, CC-BY-4.0, https://huggingface.co/datasets/imPiglet/esp32s3-csi-har-2025",
+  "decisionLayer": {
+    "nGrid": [
+      1,
+      2,
+      3,
+      5
+    ],
+    "tauGrid": [
+      0.4,
+      0.45,
+      0.5,
+      0.55,
+      0.6,
+      0.65,
+      0.7,
+      0.75,
+      0.8,
+      0.85,
+      0.9,
+      0.95
+    ],
+    "defaultN": 5,
+    "defaultTau": 0.7,
+    "scoredWindows": 3027,
+    "costModel": {
+      "correct": 0,
+      "falseAlarm": 1,
+      "missedEvent": 10,
+      "wrongConfident": 11,
+      "abstention": 1,
+      "note": "The 10 : 1 price on a missed event is an assumption, not a measurement; it is the report's stated cost model."
+    }
+  }
+}

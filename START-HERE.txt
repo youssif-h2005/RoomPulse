@@ -1,0 +1,24 @@
+RoomPulse
+WiFi CSI human activity recognition, with a decision layer.
+
+WHAT IS IN HERE
+  Report.pdf / Report.docx      the 7-page report
+  Slides.pdf / Slides.pptx      the 11-slide deck
+  README.md                     how the whole thing is built and how to run it
+  WiFi-Sensing-Notebook.ipynb   the full pipeline, every number reproducible
+  WiFi-Sensing-Results.md       the results in plain text
+  figures/                      every figure in the report
+  dashboard/                    Streamlit analysis tool
+  app/                          the presented web app (the one to show)
+
+TO OPEN THE APP
+  cd app
+  powershell -ExecutionPolicy Bypass -File .\run.ps1
+  It opens http://127.0.0.1:8000 in your browser. Nothing to install.
+
+  The same folder deploys to a free static host as-is; see app/README.md.
+
+TO RUN THE ANALYSIS DASHBOARD
+  cd dashboard
+  python -m pip install -r requirements.txt
+  streamlit run app.py

@@ -1,0 +1,29 @@
+{
+  "pooled_accuracy": 0.9235135942635195,
+  "correct": 3091,
+  "windows": 3347,
+  "recordings": 80,
+  "per_fold_accuracy": [
+    0.8611940298507462,
+    0.9865470852017937,
+    0.9552238805970149,
+    0.9595808383233533,
+    0.8552238805970149
+  ],
+  "classes": [
+    "lying",
+    "sitting",
+    "standing",
+    "walking"
+  ],
+  "features": 384,
+  "window_packets": 20,
+  "step_packets": 10,
+  "environment": {
+    "python": "3.10.12",
+    "numpy": "2.2.6",
+    "pandas": "2.3.3",
+    "scikit-learn": "1.7.2"
+  },
+  "dataset": "ESP32-S3 WiFi CSI Human Activity Dataset (2025), Bl4ckd09, CC-BY-4.0, https://huggingface.co/datasets/imPiglet/esp32s3-csi-har-2025"
+}

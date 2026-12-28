@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RoomPulse — WiFi CSI care-room monitor</title>
+<meta name="description" content="A care-room activity monitor built on WiFi channel state information: four postures recognised from a single ESP32-S3 link, with a decision layer that can abstain.">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="assets/mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/app.css">
+</head>
+<body>
+
+<header class="topbar">
+  <a class="brand" href="#" data-view-link="monitor">
+    <svg class="mark" viewBox="0 0 44 44" role="img" aria-label="RoomPulse logo">
+      <defs>
+        <linearGradient id="mkBg" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#172440"/><stop offset="1" stop-color="#0a1120"/>
+        </linearGradient>
+        <linearGradient id="mkGold" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stop-color="#f2b54b"/><stop offset="1" stop-color="#ffd27a"/>
+        </linearGradient>
+      </defs>
+      <rect x="1.2" y="1.2" width="41.6" height="41.6" rx="12" fill="url(#mkBg)" stroke="#2b3c5f" stroke-width="1.1"/>
+      <path d="M13.6 22.4a12 12 0 0 1 16.8 0" fill="none" stroke="url(#mkGold)" stroke-width="2.3" stroke-linecap="round" opacity=".45"/>
+      <path d="M17.4 26.1a7.1 7.1 0 0 1 9.2 0" fill="none" stroke="url(#mkGold)" stroke-width="2.3" stroke-linecap="round" opacity=".8"/>
+      <circle cx="22" cy="29.9" r="1.85" fill="#f2b54b"/>
+      <path d="M9.5 35.4h5.2l2.2-4.6 3.1 8.2 2.6-5.6 2.1 2h9.8" fill="none" stroke="#e9effa" stroke-width="1.6"
+            stroke-linecap="round" stroke-linejoin="round" opacity=".85"/>
+    </svg>
+    <span class="wordmark">Room<em>Pulse</em></span>
+    <span class="brand-sub">WiFi CSI · care room</span>
+  </a>
+
+  <nav class="tabs" role="tablist" aria-label="Views">
+    <button class="tab is-active" role="tab" data-view="monitor" aria-selected="true">Monitor</button>
+    <button class="tab" role="tab" data-view="metrics" aria-selected="false">Metrics</button>
+    <button class="tab" role="tab" data-view="capture" aria-selected="false">Your capture</button>
+    <button class="tab" role="tab" data-view="about" aria-selected="false">About</button>
+  </nav>
+
+  <div class="topbar-note">
+    <span class="status-dot" id="statusDot"></span>
+    <span id="statusText">grouped 5-fold · out-of-fold</span>
+  </div>
+</header>
+
+<main>
+  <!-- ============================================================ MONITOR -->
+  <section class="view is-active" id="view-monitor" role="tabpanel" aria-label="Monitor">
+    <div class="layout">
+
+      <article class="card area-hero">
+        <div class="hero-top">
+          <span class="kicker">Current activity</span>
+          <span class="win-id" id="winId">—</span>
+        </div>
+        <div class="hero-activity">
+          <span class="activity-name" id="activityName">—</span>
+          <span class="activity-conf" id="activityConf">—</span>
+        </div>
+        <div class="hero-meta">
+          <span class="chip">recording <b id="recName">—</b></span>
+          <span class="chip">labelled <b id="recTruth">—</b></span>
+          <span class="chip" id="windowChip">window —</span>
+        </div>
+
+        <div class="decision" id="decision" data-state="pending">
+          <div class="decision-row">
+            <span class="decision-chip" id="decisionChip">not scored</span>
+            <span class="decision-reason" id="decisionReason">—</span>
+          </div>
+          <p class="decision-action" id="decisionAction">—</p>
+        </div>
+      </article>
+
+      <aside class="area-side">
+        <section class="card">
+          <div class="card-head">
+            <span class="kicker">Decision layer</span>
+            <span class="hint" id="settingHint">N = 5 · τ = 0.70</span>
+          </div>
+
+          <div class="field">
+            <label for="nSeg">Agreeing windows <b>N</b></label>
+            <div class="segmented" id="nSeg" role="group" aria-label="Agreeing windows N"></div>
+          </div>
+
+          <div class="field">
+            <label for="tauRange">Confidence threshold <b>τ</b> <span class="value" id="tauVal">0.70</span></label>
+            <input class="scrub" type="range" id="tauRange" min="0.40" max="0.95" step="0.05" value="0.70"
+                   aria-label="Confidence threshold tau">
+          </div>
+
+          <dl class="tally" id="tally">
+            <div><dt>Decisions</dt><dd id="tallyDecided">—</dd></div>
+            <div><dt>Abstentions</dt><dd id="tallyAbstained">—</dd></div>
+            <div><dt>Right on decided</dt><dd id="tallyCorrect">—</dd></div>
+            <div><dt>Window accuracy</dt><dd id="tallyAcc">—</dd></div>
+          </dl>
+          <p class="fine">Tally over this recording only. <b>N</b> is how many consecutive windows must agree;
+            <b>τ</b> is the smallest confidence among them.</p>
+        </section>
+
+        <section class="card">
+          <div class="card-head"><span class="kicker">Run behind the numbers</span></div>
+          <dl class="facts">
+            <div><dt>Model</dt><dd id="factModel">—</dd></div>
+            <div><dt>Pooled accuracy</dt><dd id="factAcc">—</dd></div>
+            <div><dt>Windows</dt><dd id="factWindows">—</dd></div>
+            <div><dt>Recordings</dt><dd id="factRecs">—</dd></div>
+            <div><dt>Features</dt><dd id="factFeatures">—</dd></div>
+          </dl>
+          <p class="fine" id="factNote">—</p>
+        </section>
+      </aside>
+
+      <article class="card area-prob">
+        <div class="card-head">
+          <span class="kicker">Class probabilities</span>
+          <span class="hint">logistic regression · 4 classes</span>
+        </div>
+        <ul class="bars" id="bars"></ul>
+      </article>
+
+      <article class="card area-prof">
+        <div class="card-head">
+          <span class="kicker">Radio signature</span>
+          <span class="hint" id="profileHint">mean amplitude · 192 subcarriers</span>
+        </div>
+        <div class="profile-wrap">
+          <svg id="profileSvg" viewBox="0 0 720 132" preserveAspectRatio="none" aria-label="Per-subcarrier amplitude of the current window"></svg>
+        </div>
+        <p class="profile-note" id="profileNote">—</p>
+      </article>
+
+      <article class="card area-trans">
+        <div class="transport-head">
+          <label class="kicker" for="recSelect">Replay</label>
+          <select id="recSelect" aria-label="Recording"></select>
+          <span class="spacer"></span>
+          <span class="win-counter" id="winCounter">window —</span>
+        </div>
+
+        <div class="controls-row">
+          <button class="btn" id="btnRestart" aria-label="Restart">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5V1L7 6l5 5V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z"/></svg>
+          </button>
+          <button class="btn" id="btnPrev" aria-label="Previous window">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>
+          </button>
+          <button class="btn btn-primary" id="btnPlay" aria-label="Play">
+            <svg viewBox="0 0 24 24" id="playIcon" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+            <span id="playLabel">Play</span>
+          </button>
+          <button class="btn" id="btnNext" aria-label="Next window">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg>
+          </button>
+        </div>
+
+        <input class="scrub" type="range" id="scrub" min="0" max="10" value="0" step="1" aria-label="Window position">
+
+        <div class="timeline" id="timeline" role="group" aria-label="Windows of this recording"></div>
+        <div class="legend">
+          <span><i style="background:rgba(79,209,165,.55)"></i>decision, correct</span>
+          <span><i style="background:rgba(229,72,77,.72)"></i>decision, wrong</span>
+          <span><i style="background:rgba(133,149,179,.3)"></i>abstained</span>
+          <span><i style="background:rgba(255,255,255,.08)"></i>not scored yet</span>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <!-- ============================================================ METRICS -->
+  <section class="view" id="view-metrics" role="tabpanel" aria-label="Metrics">
+    <div class="stat-grid" id="statGrid"></div>
+
+    <div class="metrics-grid">
+      <article class="card">
+        <div class="card-head">
+          <span class="kicker">Confusion matrix</span>
+          <span class="hint">all 3,347 windows · rows = true</span>
+        </div>
+        <div class="cm" id="confusion"></div>
+        <p class="fine" id="confusionNote">—</p>
+      </article>
+
+      <article class="card">
+        <div class="card-head">
+          <span class="kicker">Per class</span>
+          <span class="hint">pooled out-of-fold</span>
+        </div>
+        <table class="data">
+          <thead>
+            <tr><th>Class</th><th>Precision</th><th>Recall</th><th>F1</th><th>Windows</th></tr>
+          </thead>
+          <tbody id="perClass"></tbody>
+        </table>
+        <p class="fine" id="perClassNote">—</p>
+      </article>
+    </div>
+
+    <div class="metrics-grid">
+      <article class="card">
+        <div class="card-head">
+          <span class="kicker">Abstention buys accuracy</span>
+          <span class="hint">coverage → accuracy on decided</span>
+        </div>
+        <div class="chart-wrap"><svg id="chartCoverage" viewBox="0 0 460 230" preserveAspectRatio="none"></svg></div>
+        <div class="legend-inline" id="legendCoverage"></div>
+      </article>
+
+      <article class="card">
+        <div class="card-head">
+          <span class="kicker">Expected cost</span>
+          <span class="hint">miss : false alarm = 10 : 1 (assumed)</span>
+        </div>
+        <div class="chart-wrap"><svg id="chartCost" viewBox="0 0 460 230" preserveAspectRatio="none"></svg></div>
+        <div class="legend-inline" id="legendCost"></div>
+      </article>
+    </div>
+
+    <article class="card">
+      <div class="card-head"><span class="kicker">How these numbers are made</span></div>
+      <div class="prose" id="metricsProse"></div>
+    </article>
+  </section>
+
+  <!-- ============================================================ CAPTURE -->
+  <section class="view" id="view-capture" role="tabpanel" aria-label="Your capture">
+    <div class="banner">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 1 21h22L12 2zm0 6 7.5 12h-15L12 8zm-1 3v5h2v-5h-2zm0 6v2h2v-2h-2z"/></svg>
+      <div><b>Illustrative only.</b> The model was trained on the public dataset and has never been validated on this
+        hardware. The bundled sample is synthetic, so its labels mean nothing; upload a real ESP32-S3 export to see
+        your own signal.</div>
+    </div>
+
+    <div class="upload-row">
+      <label class="file-label" for="fileInput" tabindex="0">Choose a CSI csv</label>
+      <input class="file-input" type="file" id="fileInput" accept=".csv,text/csv">
+      <button class="btn" id="btnSample">Load bundled sample</button>
+      <span class="hint" id="captureStatus"></span>
+    </div>
+
+    <div class="metrics-grid">
+      <article class="card">
+        <div class="card-head">
+          <span class="kicker">Amplitude heatmap</span>
+          <span class="hint" id="heatHint">packets × subcarriers</span>
+        </div>
+        <canvas class="heat" id="heat" width="900" height="340"></canvas>
+        <p class="fine" id="captureMeta">—</p>
+      </article>
+
+      <article class="card">
+        <div class="card-head">
+          <span class="kicker">Rolling verdict</span>
+          <span class="hint" id="rollHint">decision layer applied</span>
+        </div>
+        <div class="chart-wrap"><svg id="chartCapture" viewBox="0 0 460 230" preserveAspectRatio="none"></svg></div>
+        <p class="fine" id="captureVerdict">—</p>
+      </article>
+    </div>
+
+    <article class="card">
+      <div class="card-head">
+        <span class="kicker">Last windows</span>
+        <span class="hint">20 packets per window, 50% overlap</span>
+      </div>
+      <table class="data">
+        <thead><tr><th>Window</th><th>Prediction</th><th>Confidence</th><th>Verdict</th></tr></thead>
+        <tbody id="captureTable"><tr><td colspan="4" class="empty">No capture loaded yet</td></tr></tbody>
+      </table>
+    </article>
+  </section>
+
+  <!-- ============================================================ ABOUT -->
+  <section class="view" id="view-about" role="tabpanel" aria-label="About">
+    <div class="about-grid">
+      <article class="card">
+        <div class="card-head"><span class="kicker">What this is</span></div>
+        <div class="prose">
+          <p><b>RoomPulse</b> reads the channel state information of one WiFi link between an ESP32-S3 board and a
+            router, cuts it into one-second windows and recognises four postures: lying, sitting, standing and
+            walking. No camera, no wearable, nothing on the body.</p>
+          <p>On top of the classifier sits a <b>decision layer</b> that is allowed to abstain. A window gets a
+            decision only when the last <b>N</b> windows of the same recording agree on the label and the weakest of
+            their confidences reaches <b>τ</b>. Otherwise the layer holds its tongue, because a confident wrong
+            answer is what hurts in a care room, while a check costs a carer a minute.</p>
+          <p>Every number in this page is computed in the browser from the grouped 5-fold out-of-fold
+            probabilities of the saved run. Nothing is trained here and nothing is typed by hand.</p>
+        </div>
+      </article>
+
+      <article class="card">
+        <div class="card-head"><span class="kicker">Provenance</span></div>
+        <ul class="mono-list" id="provenance"></ul>
+      </article>
+    </div>
+
+    <article class="card" style="margin-top:16px">
+      <div class="card-head"><span class="kicker">Limits worth saying out loud</span></div>
+      <div class="prose">
+        <p>One subject, one room, one board, one session. Grouped cross-validation keeps test recordings unseen but
+          cannot stand in for a test on a new person, and the dataset publishes no subject id, so a subject-wise
+          split is impossible.</p>
+        <p>The operating point was chosen on the same out-of-fold windows it is scored on, and the 10 : 1 price on a
+          missed event is an assumption, not a measurement. Read N = 5, τ = 0.70 as a method that works, not as a
+          validated deployment setting.</p>
+        <p>Four classes, and no empty-room class: the system has never been asked to decide that nobody is present.
+          The decision layer adds a delay of about three seconds at N = 5.</p>
+      </div>
+    </article>
+  </section>
+</main>
+
+<script src="assets/model.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>
